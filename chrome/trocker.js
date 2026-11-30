@@ -6,6 +6,13 @@
 
 // Some constants
 var trackedSignClass = 'trsgn';
+const IMAGE_SELECTOR = 'img, [background], [style*="background-image"], [style*="background"][style*="url("]';
+
+function queryImages(root) {
+	return Array.from(root.querySelectorAll(IMAGE_SELECTOR)).filter(
+		(el) => el.tagName === 'IMG' || getSrc(el) !== ''
+	);
+}
 
 var resourceUrls = {
 	trackedSign: chrome.runtime.getURL('img/tracked.png'),
@@ -56,9 +63,7 @@ class Email {
 	}
 	getImages() {
 		// Revise this to return images in the email body
-		var bodyImages = this.getBody().map((b) =>
-			Array.from(b.querySelectorAll('img, div[style*="background-image"]'))
-		);
+		var bodyImages = this.getBody().map((b) => queryImages(b));
 		var images = [].concat.apply([], bodyImages); // Merge images found from all body elements
 		return images;
 	}
@@ -342,20 +347,20 @@ class EmailOutlook extends Email {
 			this.mainDOMElem.className.indexOf('_2Dho5i6XHUaOnZOvgsp38a') > -1
 		) {
 			// Print view
-			var bodyImages = this.getBody().map((b) => Array.from(b.querySelectorAll('img')));
+			var bodyImages = this.getBody().map((b) => queryImages(b));
 			// Before updates ~July 2019
 		} else if (
 			this.mainDOMElem.className.indexOf('_3irHoMUL9qIdRXbrljByA-') > -1 ||
 			this.mainDOMElem.className.indexOf('_103ouDFSzMvKVjD0UYmJQh') > -1 ||
 			this.mainDOMElem.className.indexOf('_2UEsN7oGn-H4ZnCcJIoc3Q') > -1
 		) {
-			var bodyImages = this.getBody().map((b) => Array.from(b.querySelectorAll('img')));
+			var bodyImages = this.getBody().map((b) => queryImages(b));
 		} else if (this.mainDOMElem.className.indexOf('_2D1p6xUSTPdw8LYT59VKoE') > -1) {
 			// beta
-			var bodyImages = this.getBody().map((b) => Array.from(b.querySelectorAll('img')));
+			var bodyImages = this.getBody().map((b) => queryImages(b));
 		} else {
 			var bodyImages = this.getBody().map((b) =>
-				Array.from(b.parentElement.parentElement.parentElement.parentElement.querySelectorAll('img'))
+				queryImages(b.parentElement.parentElement.parentElement.parentElement)
 			);
 		}
 		var images = [].concat.apply([], bodyImages); // Merge images found from all body elements
@@ -1065,28 +1070,34 @@ function checkAndDoYourDuty() {
 	}, 90);
 }
 
-// Helper to get source URL from img or div
+// Helper to get source URL from img or element with background image/attribute
 function getSrc(elem) {
 	if (elem.tagName === 'IMG') {
 		return elem.src;
-	} else if (elem.tagName === 'DIV') {
-		let bg = elem.style.backgroundImage;
-		if (bg && bg.indexOf('url(') > -1) {
-			// Extract url from url("...") or url('...') or url(...)
-			// Simple match
-			let match = bg.match(/url\(['"]?(.*?)['"]?\)/);
-			if (match && match[1]) return match[1];
-		}
 	}
+	let bg = elem.style && elem.style.backgroundImage;
+	if (bg && bg.indexOf('url(') > -1) {
+		// Extract url from url("...") or url('...') or url(...)
+		let match = bg.match(/url\(['"]?(.*?)['"]?\)/);
+		if (match && match[1]) return match[1];
+	}
+	let bgAttr = elem.getAttribute && elem.getAttribute('background');
+	if (bgAttr) return bgAttr;
 	return '';
 }
 
-// Helper to set source URL to img or div
+// Helper to set source URL to img or element with background image/attribute
 function setSrc(elem, url) {
 	if (elem.tagName === 'IMG') {
 		elem.src = url;
-	} else if (elem.tagName === 'DIV') {
-		elem.style.backgroundImage = 'url("' + url + '")';
+		return;
+	}
+	let bg = elem.style && elem.style.backgroundImage;
+	if (bg && bg.indexOf('url(') > -1) {
+		elem.style.backgroundImage = bg.replace(/url\(['"]?.*?['"]?\)/, () => 'url("' + url + '")');
+	}
+	if (elem.hasAttribute && elem.hasAttribute('background') && elem.getAttribute('background')) {
+		elem.setAttribute('background', url);
 	}
 }
 
@@ -1644,7 +1655,7 @@ function countTrackers(options) {
 		// The general case
 		var logPrefix = 'Across the webpage';
 		// Open Trackers
-		var images = document.querySelectorAll('img, div[style*="background-image"]');
+		var images = queryImages(document);
 		let imageSrcs = Array.from(images)
 			.map((e) => getSrc(e))
 			.join(' ');
@@ -1717,6 +1728,7 @@ function countTrackers(options) {
 		// Expose Open Trackers
 		for (var i = 0; i < trackerImages.length; i++) {
 			var img = trackerImages[i];
+			if (img.tagName !== 'IMG') continue; // Only wrap <img> elements; wrapping table cells/containers breaks layout
 			// Expose image (wrap the link in a specific span element. Because pseudo elems can't be used with the images themselves.)
 			var parent = img.parentNode;
 			if (
@@ -1761,7 +1773,7 @@ function countTrackers(options) {
 		for (var i = 0; i < safeImages.length; i++) {
 			var img = safeImages[i];
 			var parent = img.parentNode;
-			if (parent.getAttribute('title') == 'trexpsdspnelm') {
+			if (parent && parent.getAttribute && parent.getAttribute('title') == 'trexpsdspnelm') {
 				// If wrapped in an exposer based on obsolete judgement
 				unwrap(parent);
 			}
