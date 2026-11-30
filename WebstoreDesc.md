@@ -23,6 +23,9 @@ Moreover, some links are click tracked meaning that if you click on them, your c
 No one will be able to know when and if you open their emails, or click on their links if you enable Trocker. In supported webmails (Gmail, Yahoo and Outlook.com), Trocker has a heuristic tracker detection that will detect and block almost any tracker, even if it is unknown. This works based on the fact that very tiny images are almost always trackers. After all, if they want you to see the image, they will make it bigger than 1x1 pixel!
 
 Change log:
+3.5.1:
+- Fixed legitimate email images rendered via HTML background attributes (e.g., <td background="...">) and inline CSS background images on non-div elements being blocked.
+
 3.5.0:
 - Added heuristic click-tracker detection and gateway URL unwrapping (Outlook SafeLinks, Google redirects, Proofpoint) with a distinct cursor indicator for auto-detected tracked links.
 - Added a Suspicious Domains log in Advanced Options with filtering, interactive badge explanations, and privacy-redacted Markdown export.
